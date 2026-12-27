@@ -1,0 +1,10 @@
+family,method,auc,eer
+cross_type,common,64.84947187,39.22480721
+cross_type,fingerprint,53.12103964,47.48732438
+cross_type,graph,50.00455918,50.05250882
+different_avatar,common,66.04567054,38.27257295
+different_avatar,fingerprint,52.56926973,47.96192130
+different_avatar,graph,49.73748676,50.10242003
+same_avatar,common,69.49799711,35.66369248
+same_avatar,fingerprint,52.87338651,47.73092031
+same_avatar,graph,56.86545003,45.11648429

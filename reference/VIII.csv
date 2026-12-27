@@ -1,0 +1,7 @@
+factor,setting,auc,eer
+Application,same,72.21403873,33.53902149
+Application,changed,67.12523748,37.48534507
+Appearance,same,70.81598427,34.67508418
+Appearance,changed,67.32231849,37.28203704
+Type,same,67.32231849,37.28203704
+Type,changed,65.90109052,38.45462242

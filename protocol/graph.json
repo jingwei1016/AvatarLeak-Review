@@ -1,0 +1,42 @@
+{
+  "1_0": {
+    "selected_epoch": 27,
+    "base_learning_rate": 0.001
+  },
+  "1_1": {
+    "selected_epoch": 72,
+    "base_learning_rate": 0.01
+  },
+  "2_0": {
+    "selected_epoch": 67,
+    "base_learning_rate": 0.01
+  },
+  "2_1": {
+    "selected_epoch": 17,
+    "base_learning_rate": 0.001
+  },
+  "3_0": {
+    "selected_epoch": 66,
+    "base_learning_rate": 0.01
+  },
+  "3_1": {
+    "selected_epoch": 184,
+    "base_learning_rate": 0.01
+  },
+  "4_0": {
+    "selected_epoch": 65,
+    "base_learning_rate": 0.01
+  },
+  "4_1": {
+    "selected_epoch": 4,
+    "base_learning_rate": 0.001
+  },
+  "5_0": {
+    "selected_epoch": 47,
+    "base_learning_rate": 0.01
+  },
+  "5_1": {
+    "selected_epoch": 145,
+    "base_learning_rate": 0.001
+  }
+}

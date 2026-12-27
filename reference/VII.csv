@@ -1,0 +1,10 @@
+method,family,domain,scope,auc,eer
+full,cross_type,anime--furry,all,65.38108012,38.91939182
+full,cross_type,anime--furry,cross,64.68029517,39.42470908
+full,cross_type,anime--furry,same,68.37936728,36.65316025
+full,cross_type,human--anime,all,66.95886763,37.50191003
+full,cross_type,human--anime,cross,65.99993767,38.26127023
+full,cross_type,human--anime,same,71.10247035,34.38304583
+full,cross_type,human--furry,all,65.36332382,38.94256542
+full,cross_type,human--furry,cross,64.53378805,39.56034606
+full,cross_type,human--furry,same,69.01393028,36.06928031

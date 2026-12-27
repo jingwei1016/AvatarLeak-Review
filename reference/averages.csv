@@ -1,0 +1,10 @@
+family,scope,auc,eer
+cross_type,all,65.90109052,38.45462242
+cross_type,cross,65.07134030,39.08210845
+cross_type,same,69.49858931,35.70182879
+different_avatar,all,67.32231849,37.28203704
+different_avatar,cross,66.55268257,37.82847222
+different_avatar,same,70.97211954,34.43218294
+same_avatar,all,70.81598427,34.67508418
+same_avatar,cross,69.75168957,35.54545455
+same_avatar,same,76.17140736,30.48305275

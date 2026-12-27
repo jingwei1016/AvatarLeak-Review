@@ -1,0 +1,7 @@
+method,family,domain,scope,auc,eer
+full,same_avatar,anime,cross,69.75593403,35.34722222
+full,same_avatar,anime,same,75.13852469,31.94814815
+full,same_avatar,furry,cross,67.79405478,37.60833333
+full,same_avatar,furry,same,74.44956790,32.30000000
+full,same_avatar,human,cross,71.70507991,33.68080808
+full,same_avatar,human,same,78.92612948,27.20101010

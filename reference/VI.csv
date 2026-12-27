@@ -1,0 +1,13 @@
+method,family,domain,scope,auc,eer
+full,different_avatar,anime,cross,65.38164909,39.02337963
+full,different_avatar,anime,same,69.77147261,35.14907407
+full,different_avatar,furry,cross,64.29567923,39.69074074
+full,different_avatar,furry,same,67.00040625,38.38425926
+full,different_avatar,human,cross,69.98071940,34.77129630
+full,different_avatar,human,same,76.14447977,29.76321549
+seen,different_avatar,anime,cross,69.44084266,35.45856481
+seen,different_avatar,anime,same,73.66372261,32.30277778
+seen,different_avatar,furry,cross,67.73499609,37.23680556
+seen,different_avatar,furry,same,71.34228819,34.44814815
+seen,different_avatar,human,cross,71.53396761,33.39480219
+seen,different_avatar,human,same,78.44068830,27.67171717
