@@ -71,7 +71,7 @@ def omit_pairs(q):
     return ~np.repeat(bad.reshape(-1, 2).any(1), 2)
 
 
-def descriptors(ids, common=False):
+def archived_descriptors(ids, common=False):
     """Load only requested rows. Common uses the Table IV matched input."""
     ids = np.asarray(ids)
     x = np.empty((len(ids), 12, 656), np.float32)
@@ -92,8 +92,9 @@ def descriptors(ids, common=False):
 
 
 def check_landmarks(limit=3):
+    """Check the original private landmark and descriptor archives only."""
     from features import extract
-    from geometry import repair
+    from geometry import ARCHIVE_LEN, repair
 
     tested = 0
     worst = np.zeros(2)
@@ -111,7 +112,7 @@ def check_landmarks(limit=3):
             )
             if limit != 3 and limit > len(ids):
                 raise ValueError("For a full check use --limit 0")
-        x, b = descriptors(ids)
+        x, b = archived_descriptors(ids)
         for j, i in enumerate(ids):
             pos = int(i) // 90 * 90
             if (
@@ -124,7 +125,9 @@ def check_landmarks(limit=3):
             a, e = z["offset"][i - pos : i - pos + 2]
             raw = pts[a:e]
             track = repair(raw, np.isfinite(raw).all(2))
-            base, blink = extract(track, FEATURES["general"], FEATURES["blink"])
+            base, blink = extract(
+                track, FEATURES["general"], FEATURES["blink"], segment_frames=ARCHIVE_LEN
+            )
             for k, (pred, ref) in enumerate(((base, x[j]), (blink, b[j]))):
                 worst[k] = max(worst[k], np.max(np.abs(pred - ref)))
                 np.testing.assert_allclose(pred, ref, atol=1e-5, rtol=1e-5)

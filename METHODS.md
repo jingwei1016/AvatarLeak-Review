@@ -2,6 +2,8 @@
 
 ## Evaluation map
 
+The table maps the archived 262-frame evaluation to its saved results. Fresh runs default to 256 frames per segment, with PyTorch 2.8.0 and CUDA 12.8 as the target model environment.
+
 | Manuscript | Output | Source |
 | --- | --- | --- |
 | Table I and Eq. 3 | protocol/features.json | geometry.py, features.py, eyelids.py |
@@ -17,7 +19,7 @@ Entries in folds.csv retain fold, method, application scope, avatar family, doma
 
 ## Observation and features
 
-At 20 Hz each segment has 262 frames. The four segment starts are evenly spaced over the feasible start range. The three 128-frame windows begin at offsets 0, 67 and 134 in each segment. The native Human archive contains longer tracks. Anime and Furry tracks generally contain four preselected segments. Short tracks follow geometry.chunks. Semantic columns are listed in protocol/landmarks.csv. Column indices refer to the intermediate detector exports, including the 34-column Human subset.
+At 20 Hz each new segment has 256 frames. The four segment starts are evenly spaced over the feasible start range. The three 128-frame windows begin at offsets 0, 64 and 128 in each segment. The native Human archive contains longer tracks. Anime and Furry tracks generally contain four preselected segments. For sparse tracks, resample.py uses the original source frame indices to recover the required frames before smoothing. Short recordings can have overlapping segments. Archived checks explicitly use the original segment length of 262 and window offsets 0, 67 and 134. Semantic columns are listed in protocol/landmarks.csv. Column indices refer to the intermediate detector exports, including the 34-column Human subset.
 
 Linear interpolation and exponential smoothing precede eye-based alignment. A window has 36 coordinate signals and 22 geometric signals. Each has 11 statistics, with two correlations for each of nine signal pairs, totaling 656. The 260 relation features exclude the 396 coordinate statistics. The separate blink branch computes 241 local and 241 sequence-level statistics. For the main analysis, eye-closure normalization and sequence-level statistics use the available track for each record. Table IV uses the common sampled observations for every method, including these statistics. This distinction explains the two cross-type, cross-application AUCs of 65.07 and 64.85.
 
@@ -29,7 +31,7 @@ The general and blink branches use robust scaling. The paired projection uses a 
 
 The candidate set contains all 45 participants. Within each type, five test appearances rotate across three appearance folds. Training uses ten appearances per type. Seen splits include the test appearances. Unseen splits withhold them. Session 1 is used for fitting and Session 2 for testing. Accuracy averages avatar types, seeds and folds equally. Figure 4 error bars are standard deviations across appearance folds after averaging the three seeds.
 
-For each exposure use folds 1, 2, 3 and seeds 101, 102, 103. The saved learning rates and epoch budgets are in protocol/closed_*.npz. The default closed command fits the identity head with the archived encoder. Add --refit to select and fit again. The ablation options are --drop general, --drop avatar and --drop blink. Each fits a new head with the retained representations. The four --baseline choices stgcn, cnn, cnn_lstm and transformer use a 12 by 18 by 22 tensor of window statistics. They run for 80 epochs by default. A shorter --epochs value is a smoke test.
+For each exposure use folds 1, 2, 3 and seeds 101, 102, 103. The saved learning rates and epoch budgets are in protocol/closed_*.npz. The default closed command fits the encoder and classifier. Only --archive-262 loads an archived encoder, and adding --refit to that command fits the original sampling configuration again. The ablation options are --drop general, --drop avatar and --drop blink. Each fits a new head with the retained representations. The four --baseline choices stgcn, cnn, cnn_lstm and transformer use a 12 by 18 by 22 tensor of window statistics. They run for 80 epochs by default. A shorter --epochs value is a smoke test.
 
 ## Open world
 
@@ -37,7 +39,7 @@ Use folds 1 through 5. Both sessions of 36 participants are used for training. T
 
 A video pair receives one global cosine score and one symmetric mean of the best two local scores per window, with a single match for a single available window. The score is (global + 3 local) / 4. Ties share a threshold and EER uses linear interpolation. Compute a ROC for each reference user and ordered type setting. Average directions within each domain, then domains and folds equally. Same-app and cross-app use 5 and 20 ordered application combinations. All pools the 25 combinations before computing each ROC. Table VIII averages nine settings for application and three settings within each appearance or type family. Figure 5 interpolates TPR on a shared 501-point TNR grid. Its plotted crossing of the mean curve can differ from mean per-user EER.
 
-The observation-duration data cover 6,737 records that each contain at least 80 seconds. Both members of every matched trial block must be available for every duration. Use end_6p4, end_10, end_20, end_40 or end_80. The final contiguous clips have 1, 3, 6, 12 and 24 windows. Stride is 64 frames with an extra end-aligned window where needed. Table X uses all 6,739 test records. clean is lossless FFV1, crf25 and crf40 are H.264. Compression effects compare against FFV1. The archive begins at derived observations, so replay does not transcode or rerun landmark detectors.
+The archived observation-duration data cover 6,737 records that each contain at least 80 seconds. Both members of every matched trial block must be available for every duration. Use end_6p4, end_10, end_20, end_40 or end_80. The final contiguous clips have 1, 3, 6, 12 and 24 windows. Stride is 64 frames with an extra end-aligned window where needed. Table X uses all 6,739 test records. clean is lossless FFV1, crf25 and crf40 are H.264. Compression effects compare against FFV1. The archive begins at derived observations, so replay does not transcode or rerun landmark detectors.
 
 ## Talking-head adaptations
 
@@ -45,6 +47,8 @@ Table IV averages the metrics for two training seeds within each domain. The fiv
 
 * Avatar Fingerprinting, Prashnani et al., ECCV 2024. The temporal model follows the ID-Reveal architecture of Cozzolino et al. The adaptation consumes 153 pairwise distances. It uses 16 clips of 75 frames and compares the resulting 80 embeddings by mean negative Euclidean distance. The synchronized positive and shuffled-time objective runs for 100,000 Adam updates.
 * Is It Really You?, Pedrouzo-Rodriguez et al., 2025. The 18-node graph uses training geometry. The triplet margin is 0.1. There are 24 evaluation clips of 50 frames. Scoring averages the pairwise cosine similarities. The selected epoch and learning rate for each fold and seed are listed in protocol/graph.json.
+
+For a 256-frame segment, the 75-frame clips start at 0, 75, 150 and 181. The 50-frame clips start at 0, 50, 100, 150, 200 and 206. Training and testing use the same four sampled segments.
 
 For both, use --fold 1 through 5 and --seed 0 or 1. To fit after preparing the inputs, use python src/talking.py --method graph --refit or replace graph with fingerprint. The --steps argument overrides the checkpoint budget in epochs or updates respectively. The implementations reproduce the common-input adaptations. They do not evaluate the original papers' native detector layouts or datasets.
 

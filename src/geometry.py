@@ -23,25 +23,50 @@ POINTS = (
     "mouth_right",
     "mouth_lower",
 )
-CLIP_LEN = 262
+CLIP_LEN = 256
+ARCHIVE_LEN = 262
 CLIPS = 4
 WINDOW_LEN = 128
 WINDOWS_PER_SOURCE = 12
 WINDOWS_PER_SEGMENT = 3
 
 
-def chunks(sequence: np.ndarray) -> list[np.ndarray]:
-    if len(sequence) < CLIP_LEN:
-        sequence = np.concatenate(
-            [sequence, np.repeat(sequence[-1:], CLIP_LEN - len(sequence), axis=0)]
-        )
-    if len(sequence) >= CLIP_LEN * CLIPS and len(sequence) <= CLIP_LEN * CLIPS + 4:
-        return [
-            np.asarray(sequence[index * CLIP_LEN : (index + 1) * CLIP_LEN])
-            for index in range(CLIPS)
-        ]
-    starts = np.linspace(0, len(sequence) - CLIP_LEN, CLIPS).round().astype(int)
-    return [np.asarray(sequence[start : start + CLIP_LEN]) for start in starts]
+def segment_indices(n, segment_frames=CLIP_LEN):
+    """Four equally spaced starts. Only the archived run used a near-packed shortcut."""
+    if n < 1 or segment_frames < WINDOW_LEN:
+        raise ValueError("Invalid track or segment length")
+    if segment_frames == ARCHIVE_LEN and 0 <= n - CLIPS * ARCHIVE_LEN <= 4:
+        starts = np.arange(CLIPS) * segment_frames
+    else:
+        starts = np.linspace(0, max(0, n - segment_frames), CLIPS).round().astype(int)
+    return np.minimum(starts[:, None] + np.arange(segment_frames), n - 1)
+
+
+def chunks(sequence: np.ndarray, segment_frames=CLIP_LEN) -> list[np.ndarray]:
+    return [sequence[idx] for idx in segment_indices(len(sequence), segment_frames)]
+
+
+def observation(raw, style, archived_times):
+    """Return the model input, matched four segments, and their source frame indices."""
+    if style == "human":
+        # Human tracks contain every frame. Smooth before sampling, as in training.
+        n = len(raw)
+    else:
+        # Other tracks can contain disjoint ranges, including overlapping boundaries.
+        available = np.unique(archived_times)
+        if len(available) != len(raw) or available[0] != 0:
+            raise ValueError("Source frame index does not match the landmark track")
+        n = int(available[-1]) + 1
+    times = segment_indices(n).ravel()
+    if style != "human" and n > CLIPS * CLIP_LEN:
+        loc = np.searchsorted(available, times)
+        if not np.array_equal(available[loc], times):
+            raise ValueError("Required source frames are absent")
+        raw = raw[loc]
+    elif len(raw) != n:
+        raise ValueError("Incomplete short landmark track")
+    track = repair(raw, np.isfinite(raw).all(2))
+    return track, np.concatenate(chunks(track)), times
 
 
 def ema(values: np.ndarray, alpha: float = 0.35) -> np.ndarray:
@@ -229,9 +254,9 @@ def correlation(left: np.ndarray, right: np.ndarray):
     return float(np.corrcoef(left, right)[0, 1])
 
 
-def twelve_windows(points: np.ndarray):
+def twelve_windows(points: np.ndarray, segment_frames=CLIP_LEN):
     windows = []
-    for segment in chunks(points):
+    for segment in chunks(points, segment_frames):
         if len(segment) < WINDOW_LEN:
             segment = np.concatenate(
                 [

@@ -12,7 +12,7 @@ from data import (
     records,
     arrays,
     check_split,
-    descriptors,
+    archived_descriptors,
     style,
     styles,
     user,
@@ -23,6 +23,8 @@ from data import (
 import encoder as enc
 import classification as cls
 from reproduce import summary
+from geometry import CLIP_LEN, ARCHIVE_LEN
+from resample import descriptors
 
 BLOCKS = ["general", "paired", "blink"]
 
@@ -134,6 +136,8 @@ def open_run(args, q, ids, xy, p, blocks, device):
 
 def close_run(args, q, tr, te, train, test, p, blocks, device):
     _, labels = np.unique(user, return_inverse=True)
+    if len(np.unique(labels[tr])) != 45:
+        raise ValueError("Closed-world training requires all 45 candidate users")
     if args.baseline:
         fi = cls.common18_feature_indices(FEATURES["general"])
 
@@ -179,10 +183,21 @@ def main(a):
         raise ValueError("Invalid fold")
     if a.baseline and (not closed or a.drop):
         raise ValueError("Baselines are separate closed-world models")
+    if not a.archive_262:
+        if a.condition not in ("full", "common", "seen") or a.quick:
+            raise ValueError("Frozen checks, duration and codec archives require --archive-262")
+        a.refit = not a.baseline
+    elif a.refit and a.condition != "full":
+        raise ValueError("Archive refits require the full condition")
     if a.exclude_flagged and not (a.refit or a.baseline):
         raise ValueError("Select --refit for removal on both sides")
-    if (a.drop or closed or a.refit) and a.condition != "full":
+    if (a.drop or closed) and a.condition != "full":
         raise ValueError("Use the full input protocol here")
+    a.segment_frames = ARCHIVE_LEN if a.archive_262 else CLIP_LEN
+    a.torch_version = str(torch.__version__)
+    a.cuda_build = torch.version.cuda
+    print(f"Segment length: {a.segment_frames} frames. Device: {dev}")
+    load_features = archived_descriptors if a.archive_262 else descriptors
     if not closed and a.exposure != "unseen":
         raise ValueError("Use --condition seen for open-world seen appearances")
     if a.quick and (closed or a.refit):
@@ -197,13 +212,14 @@ def main(a):
     if a.condition.startswith("end") or a.condition in ("clean", "crf25", "crf40"):
         te, test = endpoints(a.fold, a.condition)
     else:
-        test = descriptors(te, common=a.condition == "common")
+        test = load_features(te, common=a.condition == "common")
     if closed or a.refit:
-        train = descriptors(tr)
+        train = load_features(tr, common=a.condition == "common")
     blocks = [k for k in BLOCKS if k != {"avatar": "paired"}.get(a.drop, a.drop)]
     dest = (
         OUT
         / "runs"
+        / f"segments_{a.segment_frames}"
         / (
             "_".join(
                 map(
@@ -244,6 +260,8 @@ if __name__ == "__main__":
     parser.add_argument("task", choices=["open", "closed"])
     parser.add_argument("--fold", type=int, default=1)
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--archive-262", action="store_true",
+                        help="Use the historical 262-frame descriptor and model archives")
     parser.add_argument("--refit", action="store_true")
     parser.add_argument("--exclude-flagged", action="store_true")
     parser.add_argument(
@@ -266,7 +284,7 @@ if __name__ == "__main__":
     parser.add_argument("--exposure", choices=["seen", "unseen"], default="unseen")
     parser.add_argument("--baseline", choices=["cnn", "cnn_lstm", "transformer", "stgcn"])
     parser.add_argument("--drop", choices=["avatar", "general", "blink"])
-    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--seed", type=int, default=101)
     parser.add_argument("--epochs", type=int)
     parser.add_argument("--threads", type=int, default=2)

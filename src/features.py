@@ -775,7 +775,8 @@ def _blink_values(closure, requested_names, common_subexpressions=True):
 
 
 def blink_signature_selected(
-    points, requested_names, local=None, aperture=None, common_subexpressions=True
+    points, requested_names, local=None, aperture=None, common_subexpressions=True,
+    *, segment_frames=base.CLIP_LEN,
 ):
     if aperture is not None:
         closure = blink.eye_closure_from_aperture(
@@ -797,7 +798,7 @@ def blink_signature_selected(
     )
     global_map = dict(zip(global_names, global_values))
     rows = []
-    for window in locked.twelve_windows(closure):
+    for window in locked.twelve_windows(closure, segment_frames):
         local_values = (
             _blink_values(window, local_names, common_subexpressions)
             if local_names
@@ -816,7 +817,7 @@ def blink_signature_selected(
     return np.stack(rows)
 
 
-def extract(points, base_names, blink_names):
+def extract(points, base_names, blink_names, *, segment_frames=base.CLIP_LEN):
     """Compiled graph with one shared raw-point local-frame computation."""
     local = base.local_frame(points)
     channels, channel_names = base.relational_channels_from_local(local)
@@ -841,7 +842,7 @@ def extract(points, base_names, blink_names):
     blink_geometry = (
         {"aperture": eye_aperture} if np.all(eye_width >= 1e-5) else {"local": local}
     )
-    channel_windows = locked.twelve_windows(channels)
+    channel_windows = locked.twelve_windows(channels, segment_frames)
     base_rows = np.stack(
         [
             base_signature_selected(
@@ -854,5 +855,7 @@ def extract(points, base_names, blink_names):
     )
     return (
         base_rows.astype(np.float32),
-        blink_signature_selected(points, blink_names, **blink_geometry).astype(np.float32),
+        blink_signature_selected(
+            points, blink_names, segment_frames=segment_frames, **blink_geometry
+        ).astype(np.float32),
     )

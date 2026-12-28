@@ -5,7 +5,9 @@ from pathlib import Path
 import numpy as np
 
 from features import extract
-from geometry import CLIP_LEN, CLIPS, repair
+from geometry import (
+    CLIP_LEN, CLIPS, ARCHIVE_LEN, observation, repair, twelve_windows, segment_indices,
+)
 from roc import roc_metrics
 
 
@@ -28,6 +30,28 @@ def example():
 
 
 if __name__ == "__main__":
+    assert CLIP_LEN == 256 and CLIPS == 4
+    for length in (CLIP_LEN, ARCHIVE_LEN):
+        frames = np.arange(4 * length)
+        windows = np.stack(twelve_windows(frames, length))
+        assert windows.shape == (12, 128)
+        starts = (length * np.arange(4)[:, None] + np.array(
+            [0, 64, 128] if length == 256 else [0, 67, 134]
+        ))
+        np.testing.assert_array_equal(windows[:, 0], starts.ravel())
+        assert windows[-1, -1] == len(frames) - 1
+    for n in (612, 1024, 1026, 6237):
+        indices = segment_indices(n)
+        assert indices.shape == (4, 256) and indices[0, 0] == 0 and indices[-1, -1] == n - 1
+        assert np.all(np.diff(indices, axis=1) == 1)
+    # A compressed landmark track holds disjoint ranges of the source video.
+    # Preserve the source frame numbers when changing the segment length.
+    for n in (612, 6001):
+        original = segment_indices(n, ARCHIVE_LEN).ravel()
+        raw = np.broadcast_to(np.unique(original)[:, None, None], (len(np.unique(original)), 18, 2))
+        _, matched, times = observation(raw, "anime", original)
+        np.testing.assert_array_equal(times, segment_indices(n).ravel())
+        assert matched.shape == (1024, 18, 2) and np.isfinite(matched).all()
     path = Path(__file__).resolve().parents[1] / "protocol" / "features.json"
     names = json.loads(path.read_text(encoding="utf-8"))
     general, blink = extract(example(), names["general"], names["blink"])

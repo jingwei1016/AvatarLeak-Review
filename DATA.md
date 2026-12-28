@@ -4,6 +4,10 @@ The paths below describe the private archive. Set AVATARLEAK_PROTOCOL to its pro
 
 The study uses rendered motion from the public p-Blend study described in the manuscript. The distributed observations begin at the landmark or descriptor level. The original videos, third-party avatar assets, source blendshape coefficients, detector training images, detector binaries and participant correspondence keys are excluded. These data are pseudonymized. Behavioral measurements and pairwise scores may allow linkage. Please keep the data within the authorized review environment. No general data redistribution license is granted by this package.
 
+## Sampling
+
+Fresh runs use the 18-point tracks and source frame indices in Baselines/observation.npz. The four 256-frame segments are selected by source time. The available Human sequences are smoothed before sampling. For Anime and Furry, the stored indices identify frames in the preselected ranges. The new baseline inputs use freshly computed per-track scales and timestamps. Precomputed descriptors, scores, embeddings and codec features in the private archives belong to the 262-frame evaluation.
+
 ## Indexing
 
 protocol/records.csv contains 20,222 rows. Each integer id is the row number, starting at zero. participant and avatar are independent pseudonyms. The five applications and the Human, Anime and Furry categories are retained. Session 1 has 10,113 recordings and Session 2 has 10,109. Missing combinations have no placeholder rows.

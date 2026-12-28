@@ -12,7 +12,8 @@ from torch.nn import functional as F
 from scipy.spatial import Delaunay
 from data import DATA, EXP, OUT, records, arrays, check_split, flag, omit_pairs, app
 from reproduce import summary
-from geometry import chunks, repair
+from geometry import ARCHIVE_LEN, CLIPS, CLIP_LEN, chunks, repair
+from resample import observations, BATCH
 
 BANK = DATA / "Baselines"
 
@@ -151,6 +152,9 @@ def full_fingerprint_loss(pristine, shuffled, identities=8, anchor_clips=8):
 class FullVideoSampler:
     def __init__(self, points, times, records, indices, seed):
         self.points, self.times, self.records = points, times, records
+        self.segment_frames = times.shape[1] // CLIPS
+        if points.shape[:2] != times.shape or times.shape[1] != CLIPS * self.segment_frames:
+            raise ValueError("Mismatched point and timestamp banks")
         self.indices = np.asarray(indices, dtype=np.int64)
         self.rng = np.random.default_rng(seed)
         self.users = sorted({records[i].user for i in indices}, key=str)
@@ -173,21 +177,21 @@ class FullVideoSampler:
 
     @functools.lru_cache(maxsize=32768)
     def starts(self, index, length, segment):
-        a = np.asarray(self.times[index, segment * 262 : (segment + 1) * 262])
+        a = np.asarray(self.times[index, segment * self.segment_frames : (segment + 1) * self.segment_frames])
         prefix = np.r_[0, np.cumsum(np.diff(a) != 1)]
         return np.flatnonzero(prefix[length - 1 :] - prefix[: len(a) - length + 1] == 0)
 
     def clip(self, index, length):
-        for segment in self.rng.permutation(4):
+        for segment in self.rng.permutation(CLIPS):
             allowed = self.starts(int(index), length, int(segment))
             if len(allowed):
-                start = int(segment) * 262 + int(self.rng.choice(allowed))
+                start = int(segment) * self.segment_frames + int(self.rng.choice(allowed))
                 return np.asarray(self.points[index, start : start + length]).copy()
         raise RuntimeError("no real contiguous clip: " + str(index))
 
     def paired_clip(self, left, right, length=75):
-        for segment in self.rng.permutation(4):
-            base = int(segment) * 262
+        for segment in self.rng.permutation(CLIPS):
+            base = int(segment) * self.segment_frames
             a = self.starts(left, length, int(segment))
             b = self.starts(right, length, int(segment))
             ga = self.times[left, base + a]
@@ -300,27 +304,39 @@ def euclid(x, u, v):
     return out
 
 
-def build_inputs():
-    """Rebuild the shared scaled points. Only changed tracks need replacement."""
-    OUT.mkdir(exist_ok=True)
+def build_inputs(directory, length):
+    """Construct matched coordinates and timestamps in a protocol-specific directory."""
+    directory.mkdir(parents=True, exist_ok=True)
     z = arrays(BANK / "observation.npz")
-    fixed = np.concatenate([arrays(p)["points"] for p in sorted(BANK.glob("patch_*.npz"))])
-    updates = dict(zip(z["idx"], fixed))
-    temp = OUT / "points.tmp"
-    out = np.lib.format.open_memmap(temp, "w+", dtype="f", shape=(len(records), 1048, 18, 2))
-    for start in range(0, len(records), 90):
-        track = arrays(DATA / "Landmarks" / f"batch_{start:05}.npz")
-        for j, (a, b) in enumerate(zip(track["offset"], track["offset"][1:])):
-            k = start + j
-            if k in updates:
-                px = updates[k]
-            else:
-                raw = track["points"][a:b]
-                px = np.concatenate(chunks(repair(raw, np.isfinite(raw).all(2))))
-            out[k] = px / z["scale"][k]
+    if length == ARCHIVE_LEN:
+        fixed = np.concatenate([arrays(p)["points"] for p in sorted(BANK.glob("patch_*.npz"))])
+        updates = dict(zip(z["idx"], fixed))
+    shape = (len(records), CLIPS * length)
+    temp = directory / "points.tmp"
+    out = np.lib.format.open_memmap(temp, "w+", dtype="f", shape=(*shape, 18, 2))
+    times = np.empty(shape, dtype=np.int32)
+    for start in range(0, len(records), BATCH):
+        if length == CLIP_LEN:
+            for k, (_, px, idx) in enumerate(observations(start, z["times"]), start):
+                extent = np.ptp(px, axis=1)
+                scale = max(float(np.median(np.sqrt(extent[:, 0] * extent[:, 1]))), 1.0)
+                out[k] = px / scale
+                times[k] = idx
+        else:
+            track = arrays(DATA / "Landmarks" / f"batch_{start:05}.npz")
+            for j, (a, b) in enumerate(zip(track["offset"], track["offset"][1:])):
+                k = start + j
+                if k in updates:
+                    px = updates[k]
+                else:
+                    raw = track["points"][a:b]
+                    px = np.concatenate(chunks(repair(raw, np.isfinite(raw).all(2)), ARCHIVE_LEN))
+                out[k] = px / z["scale"][k]
+                times[k] = z["times"][k]
     out.flush()
     del out
-    temp.replace(OUT / "points.npy")
+    np.save(directory / "times.npy", times)
+    temp.replace(directory / "points.npy")
 
 
 def fit(a, points, tr, budget, device):
@@ -328,7 +344,7 @@ def fit(a, points, tr, budget, device):
     seed = 20261205 + a.seed + 100 * a.fold + 1
     torch.manual_seed(seed)
     sampler = FullVideoSampler(
-        points, arrays(BANK / "observation.npz")["times"], records, tr, seed + 31
+        points, np.load(a.directory / "times.npy", mmap_mode="r"), records, tr, seed + 31
     )
     net = (Fingerprint() if f else GraphAttention(fitted_graph(points, tr)[0])).to(device)
     config = json.loads((PROTO / "graph.json").read_text())[f"{a.fold}_{a.seed}"]
@@ -364,9 +380,13 @@ def fit(a, points, tr, budget, device):
 
 
 def infer(net, points, ids, fp, device):
-    offsets = np.array([0, 75, 150, 187] if fp else [0, 50, 100, 150, 200, 212])
-    start = (np.arange(4)[:, None] * 262 + offsets).ravel()
-    indices = start[:, None] + np.arange(75 if fp else 50)
+    length = points.shape[1] // CLIPS
+    span = 75 if fp else 50
+    offsets = np.arange(0, length - span + 1, span)
+    if offsets[-1] != length - span:
+        offsets = np.append(offsets, length - span)
+    start = (np.arange(CLIPS)[:, None] * length + offsets).ravel()
+    indices = start[:, None] + np.arange(span)
     out = []
     net.eval()
     with torch.no_grad():
@@ -381,26 +401,37 @@ def infer(net, points, ids, fp, device):
 
 def main(a):
     torch.set_num_threads(2)
+    length = ARCHIVE_LEN if a.archive_262 else CLIP_LEN
+    print(f"Segment length: {length} frames. Device: {a.device}")
+    a.directory = OUT / f"segments_{length}" / "talking"
     if a.build_inputs:
-        build_inputs()
+        build_inputs(a.directory, length)
         return
+    if not a.archive_262 and (a.forward or not a.refit):
+        raise ValueError("Use --refit for 256-frame training or --archive-262 for frozen checks")
     q = check_split("open_" + str(a.fold))
     name = f"{a.method}_{a.fold}_{a.seed}"
     path = BANK / (name + "_model.npz")
     te = q["test"]
     fp = a.method == "fingerprint"
     if a.forward or a.refit:
-        pts = np.load(OUT / "points.npy", mmap_mode="r")
+        pts = np.load(a.directory / "points.npy", mmap_mode="r")
+        if pts.shape != (len(records), CLIPS * length, 18, 2):
+            raise ValueError("Wrong input shape. Rebuild the point bank.")
         device = torch.device(a.device)
-        state = arrays(path)
-        budget = int(state.pop("budget"))
+        if a.archive_262:
+            state = arrays(path)
+            budget = int(state.pop("budget"))
+        else:
+            config = json.loads((PROTO / "graph.json").read_text())[f"{a.fold}_{a.seed}"]
+            budget = 100000 if fp else config["selected_epoch"]
         if a.refit:
             tr = q["train"]
             if a.exclude_flagged:
                 tr = tr[flag[tr] == 0]
             net = fit(a, pts, tr, budget, device)
             np.savez_compressed(
-                OUT / (name + "_refit.npz"),
+                a.directory / (name + "_refit.npz"),
                 **{k: v.cpu().numpy() for k, v in net.state_dict().items()},
             )
         else:
@@ -439,11 +470,12 @@ def main(a):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive-262", action="store_true")
     parser.add_argument("--build-inputs", action="store_true")
     parser.add_argument("--fold", type=int, choices=range(1, 6), default=1)
     parser.add_argument("--seed", type=int, choices=[0, 1], default=0)
     parser.add_argument("--method", choices=["fingerprint", "graph"], default="graph")
-    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--forward", action="store_true")
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--refit", action="store_true")
